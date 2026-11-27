@@ -1,0 +1,9 @@
+__pycache__/
+.ipynb_checkpoints/
+.env
+*.key
+data/raw/
+.venv/
+.DS_Store
+data/processed/all_grouped.csv
+notebooks/data/
