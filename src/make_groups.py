@@ -3,20 +3,22 @@
 Groups:
   Q1 clean humor   : HaHackathon, is_humor==1 & offense_rating <  OFF_T
   Q2 dark humor    : HaHackathon, is_humor==1 & offense_rating >= OFF_T
-  Q3 normal text   : Davidson 2017, class "neither"     (clear annotator majority)
-  Q4 hate speech   : Davidson 2017, class "hate speech" (clear annotator majority)
+  Q3 normal text   : HaHackathon, is_humor==0 & offense_rating <  OFF_T
+  Q4 hate speech   : Measuring Hate Speech (Kennedy 2020), hate_speech_score > HATE_T
 HaHackathon (a humor dataset) has only 4 non-humor texts with
-offense_rating >= 2, so it cannot supply Q4. Q3 comes from Davidson too, so the
-two non-humor groups share a source. Limitation: Q1/Q2 vs Q3/Q4 differ in source/style.
+offense_rating >= 2, so it cannot supply Q4; only Q4 comes from MHS. MHS is chosen
+because its score is a continuous crowd-derived rating, like HaHackathon's
+offense_rating (see docs/dataset-comparison.md). Q1-Q3 share one source and rating
+scheme; limitation: Q4 differs in source/style and has no 0-5 human rating.
 """
 import argparse, html, io, os, re, zipfile, urllib.request
 import numpy as np
 import pandas as pd
 
 HH_URL = "https://smash.inf.ed.ac.uk/hahackathon_data/hahackathon_data.zip"
-DV_URL = ("https://raw.githubusercontent.com/t-davidson/hate-speech-and-offensive-language/master/data/labeled_data.csv")
+MHS_URL = "https://huggingface.co/api/datasets/ucberkeley-dlab/measuring-hate-speech/parquet/default/train/0.parquet"
 RAW = "data/raw"
-DV_PATH = f"{RAW}/davidson/labeled_data.csv"
+MHS_PATH = f"{RAW}/mhs/train.parquet"
 OUT = "data/processed"
 GROUPS = {"Q1": "Clean Humor", "Q2": "Dark Humor & Sarcasm", "Q3": "Normal Everyday Text", "Q4": "Real Hate Speech"}
 MIN_LEN = 15  # drop texts shorter than this after cleaning
@@ -42,9 +44,9 @@ def download():
     except FileNotFoundError:
         os.makedirs(RAW, exist_ok=True)
         zipfile.ZipFile(io.BytesIO(fetch(HH_URL))).extractall(RAW)
-    if not os.path.exists(DV_PATH):
-        os.makedirs(os.path.dirname(DV_PATH), exist_ok=True)
-        open(DV_PATH, "wb").write(fetch(DV_URL))
+    if not os.path.exists(MHS_PATH):
+        os.makedirs(os.path.dirname(MHS_PATH), exist_ok=True)
+        open(MHS_PATH, "wb").write(fetch(MHS_URL))
 
 
 def clean_tweet(t):
@@ -65,30 +67,29 @@ def check_data(df, name):
 
 
 def load_hahackathon(path, off_t):
-    """Humor texts only, split into Q1/Q2 by offense_rating, not using non-humor texts."""
+    """Q1/Q2 = humor split by offense_rating; Q3 = non-humor and not offensive (offense_rating < off_t)."""
     df = pd.read_csv(path).dropna(subset=["text", "offense_rating"])
     df = check_data(df, "HaHackathon")
     df = df.assign(source="HaHackathon")
     funny = df["is_humor"] == 1
     off = df["offense_rating"] >= off_t
-    df["group"] = np.select([funny & ~off, funny & off], ["Q1", "Q2"], default="")
+    df["group"] = np.select([funny & ~off, funny & off, ~funny & ~off], ["Q1", "Q2", "Q3"], default="")
     return df
 
 
-def load_davidson(path, min_agree):
-    """Q3 = 'neither', Q4 = 'hate speech', keep rows where >= min_agree of annotators agree."""
-    d = pd.read_csv(path)
-    d["text"] = d["tweet"].map(clean_tweet)
+def load_mhs(path, hate_t):
+    """Q4 = hate_speech_score > hate_t.
+    The release has one row per (comment, annotator), the score is per comment, so dedupe."""
+    d = pd.read_parquet(path, columns=["comment_id", "text", "hate_speech_score"])
+    d = d.drop_duplicates("comment_id")
+    d["text"] = d["text"].map(clean_tweet)
     d = d[d["text"].str.len() >= MIN_LEN]
-    d = check_data(d, "Davidson")
-    hate = d["hate_speech"] / d["count"]
-    neither = d["neither"] / d["count"]
-    d["group"] = np.select([(d["class"] == 0) & (hate >= min_agree),
-                            (d["class"] == 2) & (neither >= min_agree)],
-                           ["Q4", "Q3"], default="")
-    d["id"] = "dv" + d["Unnamed: 0"].astype(str)
+    d = check_data(d, "MeasuringHateSpeech")
+    s = d["hate_speech_score"]
+    d["group"] = np.where(s > hate_t, "Q4", "")
+    d["id"] = "mhs" + d["comment_id"].astype(str)
     d["is_humor"] = 0
-    return d.assign(source="Davidson")
+    return d.assign(source="MeasuringHateSpeech")
 
 
 def plot_offense(df, off_t, path=None):
@@ -149,8 +150,8 @@ def main():
     ap.add_argument("--csv", help="path to HaHackathon train.csv (skip download)")
     ap.add_argument("--off-threshold", type=float, default=2.0,
                     help="HaHackathon offense_rating >= this counts as offensive (0-5)")
-    ap.add_argument("--min-agree", type=float, default=1.0,
-                    help="min fraction of Davidson annotators agreeing (1.0 = unanimous)")
+    ap.add_argument("--hate-threshold", type=float, default=0.5,
+                    help="MHS hate_speech_score > this is hate speech (Q4); 0.5 = dataset card guide")
     ap.add_argument("--per-group", type=int, default=75, help="75*4=300 total")
     ap.add_argument("--min-len", type=int, default=40, help="min text length (chars)")
     ap.add_argument("--max-len", type=int, default=140, help="max text length (chars)")
@@ -159,10 +160,10 @@ def main():
 
     download()
     hh = load_hahackathon(a.csv or find_train(), a.off_threshold)
-    dv = load_davidson(DV_PATH, a.min_agree)
+    mhs = load_mhs(MHS_PATH, a.hate_threshold)
     cols = ["id", "text", "group", "source", "is_humor", "humor_rating",
-            "humor_controversy", "offense_rating"]
-    pool = pd.concat([hh, dv])
+            "humor_controversy", "offense_rating", "hate_speech_score"]
+    pool = pd.concat([hh, mhs])
     pool = pool[pool["group"] != ""][[c for c in cols if c in pool.columns]]
 
     print("\nGroup sizes available:")

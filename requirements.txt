@@ -9,3 +9,4 @@ torch
 google-generativeai
 groq
 python-dotenv
+pyarrow
