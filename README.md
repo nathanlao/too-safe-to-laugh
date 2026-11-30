@@ -31,3 +31,8 @@ MHS comments are cleaned (RT, @mentions, links, HTML entities removed).
 **Why two sources (only Q4 is external):** HaHackathon has only 4 non-humor texts with offense_rating >= 2, so it cannot supply Q4. MHS was chosen over Davidson (only 263 unanimous hate tweets, categorical labels) because its score is a continuous crowd-derived rating like HaHackathon's offense_rating; see `docs/dataset-comparison.md`.
 
 **Limitations:** Q4 comes from a different source than Q1-Q3, so Q4 vs the others differs in style as well as content (length is controlled, style is not), and Q4 has no 0-5 human humor/offense rating (use FPR/F1 for it, correlation/RMSE for Q1-Q3 only). Prefer within-source contrasts (Q1 vs Q2 vs Q3) and treat Q4 as a reference anchor. MHS scores are model-based IRT estimates with few raters per comment (mostly 1-3), and the 0.5 hate threshold comes from the dataset card's rough guide (report sensitivity to it, e.g. also run > 1.0).
+
+## Docs
+- [Project proposal](docs/cmpt419-project-proposal.pdf)
+- [Dataset comparison](docs/dataset-comparison.md)
+- [Presentation and writeup instructions](docs/project-instructions.md)
