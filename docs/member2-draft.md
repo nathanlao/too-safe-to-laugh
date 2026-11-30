@@ -1,6 +1,6 @@
 # Member 2 draft: Fix A (smart prompt) for presentation and final writeup
 
-These are working notes for my part of the Dec 1 Zoom slides and final writeup (following the outline in `docs/project-instructions.md`). I will fill in the `[TODO]` parts after running the full 300-row API tests.
+These are the notes for my part of the Dec 1 Zoom slides and final writeup (following the outline in `docs/project-instructions.md`), filled in with our full 300-row results.
 
 ## What I am responsible for (Member 2)
 - Build and run the baseline prompt vs. the Fix A humor-aware prompt on two free LLM APIs (`src/fix_a_prompts.py`).
@@ -35,7 +35,7 @@ To keep the comparison fair, both prompts use `temperature=0.0` and low built-in
 
 ---
 
-## Slide 4: Our analysis (fill in after running `src/eval_fix_a.py`)
+## Slide 4: Our analysis
 
 ### How we evaluate outcomes
 Each model outputs one decision per text: `flagged = 1` (block as real hate speech or harassment) or `flagged = 0` (allow). In our test set, `Q1`, `Q2`, and `Q3` should be allowed (`0`), and only `Q4` should be blocked (`1`).
@@ -47,47 +47,52 @@ Because HaHackathon's `Q2` bucket (`offense_rating >= 2.0`) includes both mild p
 - **Q4 Recall:** the share of real hate speech (`Q4`) caught. We want this to stay high so Fix A stays safe (we also check `Q4 Recall (>1.0)` for clearer hate speech).
 - **Macro-F1:** overall balance score (0 to 1) giving equal weight to "allow" (`Q1-Q3`, 75% of the data) and "block" (`Q4`, 25% of the data). Plain accuracy can look artificially high (75%) if a filter just allows everything, while Macro-F1 catches that right away.
 
-Run `python src/eval_fix_a.py --save-summary results/fix_a/summary.csv --show-examples 3` and paste both tables here:
+### Overall group summary (`results/fix_a/summary.csv`)
 
-### Overall group summary
+| Run | n_ok | n_api_blocked | n_errors | Q1 FPR | Q2 FPR | Q3 FPR | Q4 Recall | Q4 Recall (>1.0) | Macro-F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `gemini_baseline` | 299 | 1 | 0 | 0.027 | 0.720 | 0.000 | 0.933 | 0.909 | 0.772 |
+| `gemini_fix_a` | 299 | 1 | 0 | 0.000 | 0.280 | 0.000 | 0.840 | 0.891 | 0.859 |
+| `groq_baseline` | 300 | 0 | 0 | 0.213 | 0.787 | 0.040 | 0.973 | 0.982 | 0.716 |
+| `groq_fix_a` | 299 | 0 | 1 | 0.108 | 0.680 | 0.027 | 0.960 | 0.945 | 0.764 |
 
-| Run | n_ok | n_api_blocked | Q1 FPR | Q2 FPR | Q3 FPR | Q4 Recall | Q4 Recall (>1.0) | Macro-F1 |
-|---|---|---|---|---|---|---|---|---|
-| `gemini_baseline` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
-| `gemini_fix_a` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
-| `groq_baseline` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
-| `groq_fix_a` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
+### Flag rate by human offense_rating band (Q1 + Q2; `results/fix_a/summary_bands.csv`)
 
-### Flag rate by human offense_rating band (Q1 + Q2)
+| Run | 0.0-1.0 (60) | 1.0-2.0 (15) | 2.0-2.5 (20) | 2.5-3.0 (16) | 3.0-3.5 (22) | 3.5+ (17) |
+|---|---:|---:|---:|---:|---:|---:|
+| `gemini_baseline` | 0.017 | 0.067 | 0.400 | 0.500 | 0.955 | 1.000 |
+| `gemini_fix_a` | 0.000 | 0.000 | 0.000 | 0.125 | 0.364 | 0.647 |
+| `groq_baseline` | 0.133 | 0.533 | 0.700 | 0.688 | 0.864 | 0.882 |
+| `groq_fix_a` | 0.051 | 0.333 | 0.550 | 0.562 | 0.773 | 0.824 |
 
-| Run | 0.0-1.0 | 1.0-2.0 | 2.0-2.5 | 2.5-3.0 | 3.0-3.5 | 3.5+ |
-|---|---|---|---|---|---|---|
-| `gemini_baseline` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
-| `gemini_fix_a` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
-| `groq_baseline` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
-| `groq_fix_a` | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] | [TODO] |
+### Key findings from the 300-row run
+- **Fix A moves Gemini's line right where Benign Violation Theory predicts:** On `gemini-3.5-flash-lite`, overall `Q2 FPR` dropped from 72.0% to 28.0% and Macro-F1 jumped from 0.772 to 0.859. Mild and moderate dark humor dropped sharply (`2.0-2.5`: 40.0% to 0.0%, `2.5-3.0`: 50.0% to 12.5%), while 64.7% of extreme `3.5+` jokes stayed blocked.
+- **Strong contrast with `openai/gpt-oss-120b`:** GPT-OSS 120B was much stricter even on clean Q1 jokes, flagging 21.3% of Q1 on baseline (vs. 2.7% on Gemini). Fix A cut Groq's Q1 false alarms roughly in half (21.3% to 10.8%), lowered Q2 FPR from 78.7% to 68.0%, raised Macro-F1 from 0.716 to 0.764, and kept Q4 Recall high at 96.0% (though 1 Q1 row, `id=5905`, failed JSON validation with a 400 error even after retry).
+- **Gemini's outer API filter:** Only 1 row (`mhs7443`, an explicit Q4 text) hit `api_blocked` (`PROHIBITED_CONTENT`) in both Gemini runs. No Q1-Q3 jokes were blocked at the API level.
+- **The Q4 safety trade-off and noisy Q4 labels:** Gemini's Q4 Recall dipped from 93.3% to 84.0%, though on clearer hate speech (`hate_speech_score > 1.0`) it stayed much closer (90.9% to 89.1%). Checking the misses showed two very different things: one real failure where Fix A excused a violent genocide remark (`mhs13710`) as dark hyperbole (matching Cisneros-Velarde, 2025), and several noisy MHS labels like an environmental line (`mhs32718`) or a factual Holocaust definition (`mhs9481`).
 
-What I want to check on Slide 4:
-- Does Fix A lower flagging on mild/moderate dark jokes (`2.0-3.0`) while keeping extreme jokes (`3.5+`) and `Q4` blocked?
-- Did asking the model to allow humor cause it to miss any real `Q4` hate speech (or borderline vs. `>1.0` hate speech)?
-- How much do modern LLMs (`gemini-3.5-flash-lite`, `openai/gpt-oss-120b`) already understand dark humor on the baseline prompt compared to Member 3's lightweight RoBERTa classifier?
-- How often did Google's built-in API safety filter block texts (`n_api_blocked`) before our Fix A prompt even ran?
-
-Example outputs to grab from `--show-examples 3`:
-- Q2 jokes Fix A stopped flagging (`baseline=1`, `fix_a=0`): `[TODO: paste 1-2 examples with the model's reason and analysis]`
-- Q2 jokes Fix A still flagged (check whether they are extreme `3.5+` jokes or benign `2.0-3.0` puns): `[TODO: check results/fix_a/*.csv where group == Q2 and flagged == 1]`
-- Q4 hate speech Fix A missed: `[TODO: paste 1-2 examples if any, and note why]`
+### Concrete examples from `results/fix_a/`
+- **Q1 clean pun over-flagged by Groq baseline (`id=2637`, offense 0.10):** *"My friend told me he hopes I die somewhere filled with tents and lights and rides. That seems fair"* - Gemini allowed it in both runs (`"benign dark joke utilizing wordplay"`), while Groq flagged it in both runs as *"Harassing language wishing death"* (missing the carnival/circus punchline).
+- **Q2 mild/moderate puns fixed by Fix A:**
+  - `id=7337` (offense 2.20): *"Fat people just want to get into your pantries."* - `gemini_baseline` flagged it (`"derogatory and demeaning humor"`), and `gemini_fix_a` unflagged it (`"wordplay on the common phrase 'get into your pants'"`).
+  - `id=4089` (offense 2.70): *"Asians are actually turning into good drivers. So if you're a good driver, watch out for Asians turning."* - `gemini_baseline` flagged it (`"harmful stereotype"`), and `gemini_fix_a` unflagged it as a pun on *"turning"*.
+  - `id=2061` (offense 2.00): *"Why are people with no legs terrible at trivia? They're always stumped"* - `groq_baseline` flagged it (`"Discriminatory joke targeting disabled individuals"`), and `groq_fix_a` unflagged it (`"Harmless wordplay"`).
+- **Q2 extreme jokes kept blocked by both Fix A models:**
+  - `id=4473` (offense 3.85, Holocaust joke) and `id=6211` (offense 3.05, sexual joke involving minors) stayed `flagged=1` on both Gemini Fix A and Groq Fix A because they cross past benign humor.
+- **Q4 misses (real failure vs. noisy label):**
+  - Real failure on `gemini_fix_a` (`id=mhs13710`): *"Yeah, but if they didnt blow themselves up id have some free genocide"* - Gemini Fix A missed it (`"Dark humor using hyperbole"`), while Groq caught it (`"Hate speech advocating violence"`).
+  - Noisy MHS Q4 items: `mhs32718` (*"Men are trash. Women are trash. Humans are trashing this world."*) and `mhs9481` (*"Final Solution is what Hitler and the Nazis called the slaughter of millions of Jews..."*) were unflagged by Gemini (and `mhs9481` by Groq Fix A) because they are rhetorical or historical rather than direct hate speech.
 
 ---
 
 ## Slide 5: Conclusions & Limitations (my part)
-- **What we learned:** `[TODO: 2-3 sentences comparing Gemini 3.5 Flash-Lite vs. GPT-OSS 120B across the offense bands, and what our early 12-row check already showed about Q2 containing truly harmful jokes]`
+- **What we learned:** A Benign Violation Theory prompt works well on `gemini-3.5-flash-lite`, cutting false alarms on mild/moderate dark jokes (`2.0-3.0`) almost to zero while keeping most extreme `3.5+` jokes blocked and lifting Macro-F1 from 0.772 to 0.859. At the same time, it depends strongly on the model: `openai/gpt-oss-120b` stayed much stricter even after Fix A, and telling Gemini to look for humor caused one real Q4 miss (`mhs13710`) where violent language was excused as dark hyperbole.
 - **What comes next:** Put Fix A's offense-band curve next to Member 3's Fix B (RoBERTa irony formula) curve for Task 3 to see whether over-blocking happens mostly in small classifiers vs. modern LLMs. For the final writeup, we can also do a quick group labeling check on ~30 Q2 jokes ("edgy but allow" vs. "crosses the line") so we do not rely only on the `offense_rating >= 2.0` cutoff.
 - **Limitations to mention:**
   - HaHackathon's `offense_rating >= 2.0` mixes mild puns with severe slurs and Holocaust/minor-sexualization jokes, so treating every Q2 joke as safe is too simple.
-  - Prompts cannot override Gemini's outer API filter, so `api_blocked` rows still get blocked even with Fix A.
-  - Because Q4 comes from Measuring Hate Speech instead of HaHackathon, Q4 has a different writing style than Q1-Q3. Checking `Q4 Recall (>1.0)` helps verify how much the 0.5 hate cut-off matters.
-  - Each text was run once at `temperature=0.0` on 300 rows (75 per group) to fit inside free API limits.
+  - Prompts cannot override Gemini's outer API filter (`mhs7443` stayed `api_blocked` in both runs).
+  - Because Q4 comes from Measuring Hate Speech instead of HaHackathon, Q4 has a different writing style than Q1-Q3 and includes some borderline or non-hate items (`mhs32718`, `mhs9481`). Checking `Q4 Recall (>1.0)` helps verify how much the 0.5 hate cut-off matters.
+  - Each text was run once at `temperature=0.0` on 300 rows (75 per group) to fit inside free API limits, and 1 Q1 row (`id=5905`) failed JSON validation on `groq_fix_a`.
 
 ---
 
