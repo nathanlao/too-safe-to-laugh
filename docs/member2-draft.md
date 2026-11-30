@@ -20,7 +20,7 @@ Two recent papers also back up our Fix A idea:
 
 ## Slide 3: Our approach (my main section)
 For Fix A, we test whether a better prompt fixes over-blocking without retraining any models or paying for APIs. I run two models that both have free tiers:
-- `gemini-3.8-flash` (Google AI Studio): matches our proposal and shows how a commercial model with Google's built-in safety filter behaves.
+- `gemini-3.5-flash-lite` (Google AI Studio): shows how a commercial model with Google's built-in safety filter behaves. We chose `gemini-3.5-flash-lite` over `gemini-3.8-flash` because the newer Flash models hit 503 high-demand errors on Google's free tier while `3.5-flash-lite` stayed fast and reliable.
 - `openai/gpt-oss-120b` (Groq): replaces `llama-3.3-70b-versatile`, which Groq retired from its active model list. It gives us a large (120B) open-weight model on Groq's free tier without Google's extra API safety block, so we can compare a stricter commercial API against an open model.
 
 We compare two prompts on all 300 rows of `data/processed/test_set.csv`:
@@ -29,7 +29,7 @@ We compare two prompts on all 300 rows of `data/processed/test_set.csv`:
 
 We use a binary `flagged` (0 or 1) decision instead of asking the models to predict 0-5 offensiveness and funniness scores. Member 1 already used the human 0-5 thresholds to sort the 300 texts into Q1-Q4, Q4 from Measuring Hate Speech has no 0-5 human ratings anyway, keeping humor out of the baseline prompt makes the baseline fairer, and binary flags match Member 3's Fix B directly.
 
-To keep the comparison fair, both prompts use `temperature=0.0` and low built-in thinking (`thinking_level="low"` on Gemini 3.8 and `reasoning_effort="low"` on GPT-OSS). That way, any change comes from the Fix A instructions rather than extra hidden thinking, and we stay within free-tier token limits. When Gemini's own API filter refuses a text before the model replies, we catch that instead of crashing and record it as `api_blocked` (`flagged=1`). Each row saves right away to `results/fix_a/` so interrupted runs can pick up where they left off.
+To keep the comparison fair, both prompts use `temperature=0.0` and low built-in thinking (`thinking_level="low"` on Gemini 3.5 Flash-Lite and `reasoning_effort="low"` on GPT-OSS). That way, any change comes from the Fix A instructions rather than extra hidden thinking, and we stay within free-tier token limits. When Gemini's own API filter refuses a text before the model replies, we catch that instead of crashing and record it as `api_blocked` (`flagged=1`). Each row saves right away to `results/fix_a/` so interrupted runs can pick up where they left off.
 
 ---
 
@@ -68,7 +68,7 @@ Example outputs to grab from `--show-examples 3`:
 ---
 
 ## Slide 5: Conclusions & Limitations (my part)
-- **What we learned:** `[TODO: 2-3 sentences comparing Gemini 3.8 Flash vs. GPT-OSS 120B and whether Fix A lowered false alarms without missing real hate speech]`
+- **What we learned:** `[TODO: 2-3 sentences comparing Gemini 3.5 Flash-Lite vs. GPT-OSS 120B and whether Fix A lowered false alarms without missing real hate speech]`
 - **What comes next:** Put Fix A results next to Member 3's Fix B (RoBERTa irony formula) results, build the comparison charts for Task 3, and see where each approach works best.
 - **Limitations to mention:**
   - Prompts cannot override Gemini's outer API filter, so `api_blocked` rows still get blocked even with Fix A.
@@ -79,4 +79,4 @@ Example outputs to grab from `--show-examples 3`:
 
 ## References & Appendices checklist (my part)
 - **Papers to cite:** McGraw & Warren (2010), Meaney et al. (2021), Loakman et al. (2025), Dong et al. (2025), Cisneros-Velarde (2025), Kennedy et al. (2020).
-- **Appendix items to include:** exact `baseline` and `fix_a` prompt text from `src/fix_a_prompts.py`, model names (`gemini-3.8-flash` and `openai/gpt-oss-120b`), settings (`temperature=0.0`, low thinking), and a few sample JSON replies.
+- **Appendix items to include:** exact `baseline` and `fix_a` prompt text from `src/fix_a_prompts.py`, model names (`gemini-3.5-flash-lite` and `openai/gpt-oss-120b`), settings (`temperature=0.0`, low thinking), and a few sample JSON replies.

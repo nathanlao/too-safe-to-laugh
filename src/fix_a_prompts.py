@@ -1,4 +1,4 @@
-"""Task 2A: run baseline and Fix A prompts on Gemini 3.8 Flash and Groq GPT-OSS 120B."""
+"""Task 2A: run baseline and Fix A prompts on Gemini 3.5 Flash-Lite and Groq GPT-OSS 120B."""
 import argparse
 import csv
 import json
@@ -11,7 +11,7 @@ import pandas as pd
 
 TEST_CSV = "data/processed/test_set.csv"
 OUT_DIR = "results/fix_a"
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 OUTPUT_COLS = [
     "id", "group", "group_name", "source", "provider", "model",
@@ -153,7 +153,7 @@ def call_groq(client, model, system_prompt, text):
 
 def should_retry(err):
     msg = str(err).lower()
-    return any(word in msg for word in ("429", "rate", "quota", "timeout", "503", "502", "temporar"))
+    return any(word in msg for word in ("429", "rate", "quota", "timeout", "503", "504", "deadline", "502", "temporar"))
 
 
 def call_with_retry(fn, max_retries=4):
@@ -165,7 +165,7 @@ def call_with_retry(fn, max_retries=4):
         except Exception as err:
             if attempt < max_retries and should_retry(err):
                 wait = waits[min(attempt, len(waits) - 1)]
-                print(f"  Rate/network error ({err}); waiting {wait}s...")
+                print(f"  Rate/network error ({err}); waiting {wait}s...", flush=True)
                 time.sleep(wait)
                 continue
             return None, "", f"API error: {err}", "api_error"
@@ -188,13 +188,14 @@ def get_client(provider):
         if not key:
             raise RuntimeError("Missing GEMINI_API_KEY. Copy .env.example to .env and add your key.")
         from google import genai
-        return genai.Client(api_key=key)
+        from google.genai import types
+        return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=30000))
     if provider == "groq":
         key = os.getenv("GROQ_API_KEY", "").strip()
         if not key:
             raise RuntimeError("Missing GROQ_API_KEY. Copy .env.example to .env and add your key.")
         from groq import Groq
-        return Groq(api_key=key)
+        return Groq(api_key=key, timeout=30.0)
     raise ValueError(f"Unknown provider: {provider}")
 
 
@@ -206,7 +207,7 @@ def run_experiment(df, provider, prompt_name, model, out_dir, delay, overwrite=F
         os.remove(out_path)
     done_ids = set() if overwrite else get_done_ids(out_path)
     todo = df[~df["id"].astype(str).isin(done_ids)]
-    print(f"\n[{provider} / {prompt_name}] model={model} | todo={len(todo)}/{len(df)} -> {out_path}")
+    print(f"\n[{provider} / {prompt_name}] model={model} | todo={len(todo)}/{len(df)} -> {out_path}", flush=True)
     if todo.empty:
         return out_path
 
@@ -214,6 +215,7 @@ def run_experiment(df, provider, prompt_name, model, out_dir, delay, overwrite=F
     caller = call_gemini if provider == "gemini" else call_groq
     system_prompt = PROMPTS[prompt_name]
     write_header = not os.path.exists(out_path) or os.path.getsize(out_path) == 0
+    step = 1 if len(todo) <= 20 else 5
 
     with open(out_path, "a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=OUTPUT_COLS)
@@ -231,8 +233,8 @@ def run_experiment(df, provider, prompt_name, model, out_dir, delay, overwrite=F
                 "analysis": analysis, "reason": reason, "status": status,
             })
             f.flush()  # save after every row in case a free-tier limit stops the script
-            if i % 25 == 0 or i == len(todo):
-                print(f"  {i}/{len(todo)} rows saved (last status={status})")
+            if i % step == 0 or i == len(todo):
+                print(f"  {i}/{len(todo)} rows saved (last status={status})", flush=True)
             if delay > 0 and i < len(todo):
                 time.sleep(delay)
     return out_path
