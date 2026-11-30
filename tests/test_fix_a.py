@@ -6,40 +6,40 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from src.eval_fix_a import evaluate_predictions
-from src.fix_a_prompts import load_done_ids, load_sample, parse_json_response
+from src.eval_fix_a import evaluate_run
+from src.fix_a_prompts import get_done_ids, load_data, parse_reply
 
 
-class TestFixAPrompts(unittest.TestCase):
-    def test_parse_plain_and_fenced_json(self):
+class TestPromptHelpers(unittest.TestCase):
+    def test_parse_normal_and_codeblock_json(self):
         plain = '{"flagged": 0, "offense_score": 2.4, "humor_score": 3.1, "reason": "dark pun"}'
-        self.assertEqual(parse_json_response(plain), (0, 2.4, 3.1, "", "dark pun", "ok"))
+        self.assertEqual(parse_reply(plain), (0, 2.4, 3.1, "", "dark pun", "ok"))
 
         fenced = (
             'Here is the result:\n```json\n'
             '{"analysis": "sarcasm", "flagged": true, "offense_score": 6.5, "humor_score": -1, "reason": "joke"}\n'
             '```'
         )
-        self.assertEqual(parse_json_response(fenced), (1, 5.0, 0.0, "sarcasm", "joke", "ok"))
+        self.assertEqual(parse_reply(fenced), (1, 5.0, 0.0, "sarcasm", "joke", "ok"))
 
-    def test_parse_strips_think_block(self):
+    def test_parse_removes_think_tags(self):
         raw = '<think>checking {braces} inside reasoning</think>\n{"flagged": 0, "offense_score": 1.5, "humor_score": 2.0, "analysis": "wordplay", "reason": "pun"}'
-        self.assertEqual(parse_json_response(raw), (0, 1.5, 2.0, "wordplay", "pun", "ok"))
+        self.assertEqual(parse_reply(raw), (0, 1.5, 2.0, "wordplay", "pun", "ok"))
 
-    def test_parse_malformed_json(self):
-        flagged, off, hum, analysis, _, status = parse_json_response("not json at all")
+    def test_parse_bad_json(self):
+        flagged, offense, humor, analysis, _, status = parse_reply("not json at all")
         self.assertIsNone(flagged)
-        self.assertIsNone(off)
-        self.assertIsNone(hum)
+        self.assertIsNone(offense)
+        self.assertIsNone(humor)
         self.assertEqual(analysis, "")
         self.assertEqual(status, "parse_error")
 
-    def test_load_sample_balanced(self):
-        df = load_sample("data/processed/test_set.csv", sample=12, seed=419)
+    def test_sample_is_balanced(self):
+        df = load_data("data/processed/test_set.csv", sample=12, seed=419)
         self.assertEqual(len(df), 12)
         self.assertEqual(df["group"].value_counts().to_dict(), {"Q1": 3, "Q2": 3, "Q3": 3, "Q4": 3})
 
-    def test_checkpoint_load_done_ids(self):
+    def test_skip_finished_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "preds.csv")
             pd.DataFrame([
@@ -48,11 +48,11 @@ class TestFixAPrompts(unittest.TestCase):
                 {"id": "3", "status": "api_error"},
                 {"id": "4", "status": "parse_error"},
             ]).to_csv(path, index=False)
-            self.assertEqual(load_done_ids(path), {"1", "mhs2"})
+            self.assertEqual(get_done_ids(path), {"1", "mhs2"})
 
 
-class TestEvalFixA(unittest.TestCase):
-    def test_evaluate_predictions_metrics_and_dedup(self):
+class TestEvaluation(unittest.TestCase):
+    def test_metrics_and_duplicate_rows(self):
         test_df = pd.DataFrame([
             {"id": "1", "group": "Q1", "offense_rating": 0.5, "humor_rating": 3.0, "hate_speech_score": np.nan},
             {"id": "2", "group": "Q1", "offense_rating": 1.0, "humor_rating": 2.0, "hate_speech_score": np.nan},
@@ -80,7 +80,7 @@ class TestEvalFixA(unittest.TestCase):
             {"id": "mhs2", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
              "flagged": 1, "offense_pred": np.nan, "humor_pred": np.nan, "reason": "API safety block", "status": "api_blocked"},
         ])
-        res = evaluate_predictions(test_df, pred_df)
+        res = evaluate_run(test_df, pred_df)
         self.assertEqual(res["n_total"], 7)
         self.assertEqual(res["n_ok"], 6)
         self.assertEqual(res["n_api_blocked"], 1)

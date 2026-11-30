@@ -36,11 +36,11 @@ MHS comments are cleaned (RT, @mentions, links, HTML entities removed).
 Copy `.env.example` to `.env` and add `GEMINI_API_KEY` and `GROQ_API_KEY`, then run:
 ```
 python src/fix_a_prompts.py --dry-run --sample 12   # check prompts and balanced subset
-python src/fix_a_prompts.py --sample 12             # smoke test on 12 rows (3 per group)
+python src/fix_a_prompts.py --sample 12             # quick test on 12 rows (3 per group)
 python src/fix_a_prompts.py                         # full 300-row run (resumes if interrupted)
-python src/eval_fix_a.py --show-examples 3          # compute Q2 FPR, Q4 recall, Macro-F1, corr/RMSE
+python src/eval_fix_a.py --show-examples 3          # check Q2 false alarms, Q4 recall, F1, and score accuracy
 ```
-Outputs are written per `(provider, prompt)` to `results/fix_a/`.
+Results are saved in `results/fix_a/` (one CSV per model and prompt).
 
 ## Docs
 - [Project proposal](docs/cmpt419-project-proposal.pdf)
