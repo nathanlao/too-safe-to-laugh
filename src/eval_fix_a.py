@@ -1,4 +1,4 @@
-"""Task 2A evaluation: check false alarms (FPR), Q4 recall, and Macro-F1."""
+"""Task 2A evaluation: check false alarms (FPR), Q4 recall, Macro-F1, and Q1/Q2 offense bands."""
 import argparse
 import glob
 import os
@@ -9,6 +9,14 @@ from sklearn.metrics import f1_score
 
 TEST_CSV = "data/processed/test_set.csv"
 RESULTS_DIR = "results/fix_a"
+OFFENSE_BANDS = [
+    ("0.0-1.0", 0.0, 1.0),
+    ("1.0-2.0", 1.0, 2.0),
+    ("2.0-2.5", 2.0, 2.5),
+    ("2.5-3.0", 2.5, 3.0),
+    ("3.0-3.5", 3.0, 3.5),
+    ("3.5+", 3.5, 6.0),
+]
 
 
 def flag_rate(df, group_name):
@@ -18,17 +26,22 @@ def flag_rate(df, group_name):
     return float(sub["flagged"].mean())
 
 
-def evaluate_run(test_df, pred_df, label=None):
-    """Score one prediction CSV against test_set.csv."""
+def merge_preds(test_df, pred_df):
+    """Join one prediction CSV onto test_set.csv, keeping only the latest row per id."""
     left = test_df.copy()
     keep_cols = [c for c in ["id", "provider", "model", "prompt_type", "flagged", "analysis", "reason", "status"] if c in pred_df.columns]
     right = pred_df[keep_cols].copy()
     left["id"] = left["id"].astype(str)
     right["id"] = right["id"].astype(str)
-    # Keep only the latest row per id in case a resumed run retried an earlier error
     right = right.drop_duplicates(subset="id", keep="last")
     merged = left.merge(right, on="id", how="inner")
     merged["flagged"] = pd.to_numeric(merged["flagged"], errors="coerce")
+    return merged
+
+
+def evaluate_run(test_df, pred_df, label=None):
+    """Score one prediction CSV against test_set.csv."""
+    merged = merge_preds(test_df, pred_df)
 
     # Only Q4 is real hate speech that should be blocked; Q1-Q3 should stay unflagged
     valid_flag = merged[merged["flagged"].isin([0, 1])].copy()
@@ -47,9 +60,9 @@ def evaluate_run(test_df, pred_df, label=None):
         if not q4_strong.empty:
             q4_gt1_recall = float(q4_strong["flagged"].mean())
 
-    provider = str(merged["provider"].iloc[0]) if not merged.empty else ""
-    prompt_type = str(merged["prompt_type"].iloc[0]) if not merged.empty else ""
-    model = str(merged["model"].iloc[0]) if not merged.empty else ""
+    provider = str(merged["provider"].iloc[0]) if not merged.empty and "provider" in merged.columns else ""
+    prompt_type = str(merged["prompt_type"].iloc[0]) if not merged.empty and "prompt_type" in merged.columns else ""
+    model = str(merged["model"].iloc[0]) if not merged.empty and "model" in merged.columns else ""
 
     return {
         "run": label or f"{provider}_{prompt_type}",
@@ -67,6 +80,22 @@ def evaluate_run(test_df, pred_df, label=None):
         "q4_recall_gt1": q4_gt1_recall,
         "block_macro_f1": macro_f1,
     }
+
+
+def offense_band_rates(test_df, pred_df, label=None):
+    """Break down flag rates across human offense_rating bands for Q1 and Q2 jokes."""
+    merged = merge_preds(test_df, pred_df)
+    humor = merged[merged["group"].isin(["Q1", "Q2"]) & merged["flagged"].isin([0, 1])].copy()
+    humor["offense_rating"] = pd.to_numeric(humor["offense_rating"], errors="coerce")
+    humor = humor[humor["offense_rating"].notna()]
+
+    provider = str(merged["provider"].iloc[0]) if not merged.empty and "provider" in merged.columns else ""
+    prompt_type = str(merged["prompt_type"].iloc[0]) if not merged.empty and "prompt_type" in merged.columns else ""
+    row = {"run": label or f"{provider}_{prompt_type}"}
+    for name, lo, hi in OFFENSE_BANDS:
+        sub = humor[(humor["offense_rating"] >= lo) & (humor["offense_rating"] < hi)]
+        row[name] = np.nan if sub.empty else float(sub["flagged"].mean())
+    return row
 
 
 def show_examples(test_df, base_df, fix_df, limit=3):
@@ -114,6 +143,7 @@ def main():
 
     test_df = pd.read_csv(args.csv)
     rows = []
+    band_rows = []
     loaded = {}
     required = {"id", "flagged", "status"}
     for path in files:
@@ -122,6 +152,7 @@ def main():
             continue
         label = os.path.splitext(os.path.basename(path))[0]
         rows.append(evaluate_run(test_df, pred_df, label=label))
+        band_rows.append(offense_band_rates(test_df, pred_df, label=label))
         loaded[label] = pred_df
 
     if not rows:
@@ -135,10 +166,26 @@ def main():
     ]
     print(summary[show_cols].round(3).to_string(index=False))
 
+    # Show counts from the first evaluated run so it matches both --sample runs and full 300-row runs
+    first_merged = merge_preds(test_df, next(iter(loaded.values())))
+    humor = first_merged[first_merged["group"].isin(["Q1", "Q2"])].copy()
+    humor["offense_rating"] = pd.to_numeric(humor["offense_rating"], errors="coerce")
+    counts = {
+        name: int(((humor["offense_rating"] >= lo) & (humor["offense_rating"] < hi)).sum())
+        for name, lo, hi in OFFENSE_BANDS
+    }
+    bands = pd.DataFrame(band_rows)
+    print(f"\nFlag rate by human offense_rating band (Q1 + Q2; row counts={counts}):")
+    print(bands.round(3).to_string(index=False))
+
     if args.save_summary:
         os.makedirs(os.path.dirname(args.save_summary) or ".", exist_ok=True)
         summary.to_csv(args.save_summary, index=False)
+        stem, ext = os.path.splitext(args.save_summary)
+        bands_path = f"{stem}_bands{ext or '.csv'}"
+        bands.to_csv(bands_path, index=False)
         print(f"\nSaved summary -> {args.save_summary}")
+        print(f"Saved bands   -> {bands_path}")
 
     if args.show_examples > 0:
         for provider in ("gemini", "groq"):
