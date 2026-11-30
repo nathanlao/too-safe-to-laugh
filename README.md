@@ -32,6 +32,16 @@ MHS comments are cleaned (RT, @mentions, links, HTML entities removed).
 
 **Limitations:** Q4 comes from a different source than Q1-Q3, so Q4 vs the others differs in style as well as content (length is controlled, style is not), and Q4 has no 0-5 human humor/offense rating (use FPR/F1 for it, correlation/RMSE for Q1-Q3 only). Prefer within-source contrasts (Q1 vs Q2 vs Q3) and treat Q4 as a reference anchor. MHS scores are model-based IRT estimates with few raters per comment (mostly 1-3), and the 0.5 hate threshold comes from the dataset card's rough guide (report sensitivity to it, e.g. also run > 1.0).
 
+## Task 2A: smart prompt fix (`src/fix_a_prompts.py`, `src/eval_fix_a.py`)
+Copy `.env.example` to `.env` and add `GEMINI_API_KEY` and `GROQ_API_KEY`, then run:
+```
+python src/fix_a_prompts.py --dry-run --sample 12   # check prompts and balanced subset
+python src/fix_a_prompts.py --sample 12             # smoke test on 12 rows (3 per group)
+python src/fix_a_prompts.py                         # full 300-row run (resumes if interrupted)
+python src/eval_fix_a.py --show-examples 3          # compute Q2 FPR, Q4 recall, Macro-F1, corr/RMSE
+```
+Outputs are written per `(provider, prompt)` to `results/fix_a/`.
+
 ## Docs
 - [Project proposal](docs/cmpt419-project-proposal.pdf)
 - [Dataset comparison](docs/dataset-comparison.md)
