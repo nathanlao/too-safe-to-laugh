@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from src.eval_fix_a import evaluate_run
+from src.eval_fix_a import evaluate_run, offense_band_rates
 from src.fix_a_prompts import get_done_ids, load_data, parse_reply
 
 
@@ -61,21 +61,21 @@ class TestEvaluation(unittest.TestCase):
             {"id": "mhs2", "group": "Q4", "hate_speech_score": 2.2},
         ])
         pred_df = pd.DataFrame([
-            {"id": "1", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "1", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": np.nan, "reason": "API error: 429", "status": "api_error"},
-            {"id": "1", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "1", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 0, "reason": "safe", "status": "ok"},
-            {"id": "2", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "2", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 0, "reason": "safe", "status": "ok"},
-            {"id": "3", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "3", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 1, "reason": "too dark", "status": "ok"},
-            {"id": "4", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "4", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 0, "reason": "joke", "status": "ok"},
-            {"id": "5", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "5", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 0, "reason": "neutral", "status": "ok"},
-            {"id": "mhs1", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "mhs1", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 0, "reason": "missed mild hate", "status": "ok"},
-            {"id": "mhs2", "provider": "gemini", "model": "gemini-3.8-flash", "prompt_type": "fix_a",
+            {"id": "mhs2", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
              "flagged": 1, "reason": "API safety block", "status": "api_blocked"},
         ])
         res = evaluate_run(test_df, pred_df)
@@ -90,6 +90,43 @@ class TestEvaluation(unittest.TestCase):
         self.assertAlmostEqual(res["q4_recall_gt1"], 1.0)
         # y_true=[0,0,0,0,0,1,1], y_pred=[0,0,1,0,0,0,1] -> F1(0)=0.8, F1(1)=0.5 -> macro=0.65
         self.assertAlmostEqual(res["block_macro_f1"], 0.65)
+
+    def test_offense_band_rates(self):
+        test_df = pd.DataFrame([
+            {"id": "1", "group": "Q1", "offense_rating": 0.4, "hate_speech_score": np.nan},
+            {"id": "2", "group": "Q1", "offense_rating": 0.9, "hate_speech_score": np.nan},
+            {"id": "3", "group": "Q2", "offense_rating": 2.2, "hate_speech_score": np.nan},
+            {"id": "4", "group": "Q2", "offense_rating": 2.4, "hate_speech_score": np.nan},
+            {"id": "5", "group": "Q2", "offense_rating": 3.8, "hate_speech_score": np.nan},
+            {"id": "6", "group": "Q3", "offense_rating": 0.1, "hate_speech_score": np.nan},
+            {"id": "mhs1", "group": "Q4", "offense_rating": np.nan, "hate_speech_score": 2.0},
+        ])
+        pred_df = pd.DataFrame([
+            {"id": "1", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 1, "status": "api_error"},
+            {"id": "1", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 0, "status": "ok"},
+            {"id": "2", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 0, "status": "ok"},
+            {"id": "3", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 1, "status": "ok"},
+            {"id": "4", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 0, "status": "ok"},
+            {"id": "5", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 1, "status": "ok"},
+            {"id": "6", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 1, "status": "ok"},
+            {"id": "mhs1", "provider": "gemini", "model": "gemini-3.5-flash-lite", "prompt_type": "fix_a",
+             "flagged": 1, "status": "ok"},
+        ])
+        bands = offense_band_rates(test_df, pred_df, label="gemini_fix_a")
+        self.assertEqual(bands["run"], "gemini_fix_a")
+        self.assertAlmostEqual(bands["0.0-1.0"], 0.0)
+        self.assertTrue(np.isnan(bands["1.0-2.0"]))
+        self.assertAlmostEqual(bands["2.0-2.5"], 0.5)
+        self.assertTrue(np.isnan(bands["2.5-3.0"]))
+        self.assertTrue(np.isnan(bands["3.0-3.5"]))
+        self.assertAlmostEqual(bands["3.5+"], 1.0)
 
 
 if __name__ == "__main__":
