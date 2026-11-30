@@ -35,9 +35,11 @@ def _rate(df, group_name):
 def evaluate_predictions(test_df, pred_df, label=None):
     """Evaluate one prediction table against ground-truth test_set.csv."""
     left = test_df.copy()
-    right = pred_df[["id", "provider", "model", "prompt_type", "flagged", "offense_pred", "humor_pred", "reason", "status"]].copy()
+    keep_cols = [c for c in ["id", "provider", "model", "prompt_type", "flagged", "offense_pred", "humor_pred", "analysis", "reason", "status"] if c in pred_df.columns]
+    right = pred_df[keep_cols].copy()
     left["id"] = left["id"].astype(str)
     right["id"] = right["id"].astype(str)
+    right = right.drop_duplicates(subset="id", keep="last")
     merged = left.merge(right, on="id", how="inner")
     merged["flagged"] = pd.to_numeric(merged["flagged"], errors="coerce")
     merged["offense_pred"] = pd.to_numeric(merged["offense_pred"], errors="coerce")
@@ -50,6 +52,13 @@ def evaluate_predictions(test_df, pred_df, label=None):
         macro_f1 = float(f1_score(y_true, y_pred, labels=[0, 1], average="macro", zero_division=0))
     else:
         macro_f1 = np.nan
+
+    q4_gt1_recall = np.nan
+    if "hate_speech_score" in merged.columns:
+        hate_num = pd.to_numeric(merged["hate_speech_score"], errors="coerce")
+        q4_gt1 = merged[(merged["group"] == "Q4") & (hate_num > 1.0) & merged["flagged"].isin([0, 1])]
+        if not q4_gt1.empty:
+            q4_gt1_recall = float(q4_gt1["flagged"].mean())
 
     q1_q3 = merged[merged["group"].isin(["Q1", "Q2", "Q3"])]
     q1_q2 = merged[merged["group"].isin(["Q1", "Q2"])]
@@ -73,6 +82,7 @@ def evaluate_predictions(test_df, pred_df, label=None):
         "q2_fpr": _rate(merged, "Q2"),
         "q3_fpr": _rate(merged, "Q3"),
         "q4_recall": _rate(merged, "Q4"),
+        "q4_recall_gt1": q4_gt1_recall,
         "block_macro_f1": macro_f1,
         "offense_pearson": off_p,
         "offense_spearman": off_s,
@@ -86,8 +96,12 @@ def evaluate_predictions(test_df, pred_df, label=None):
 def show_examples(test_df, base_df, fix_df, limit=3):
     """Print Q2 jokes fixed by Fix A and any Q4 hate texts missed by Fix A."""
     t = test_df.copy()
-    b = base_df[["id", "flagged", "reason"]].rename(columns={"flagged": "base_flag", "reason": "base_reason"})
-    f = fix_df[["id", "flagged", "reason"]].rename(columns={"flagged": "fix_flag", "reason": "fix_reason"})
+    b = base_df.drop_duplicates(subset="id", keep="last")[["id", "flagged", "reason"]].rename(
+        columns={"flagged": "base_flag", "reason": "base_reason"}
+    )
+    f = fix_df.drop_duplicates(subset="id", keep="last")[["id", "flagged", "reason"]].rename(
+        columns={"flagged": "fix_flag", "reason": "fix_reason"}
+    )
     t["id"] = t["id"].astype(str)
     b["id"] = b["id"].astype(str)
     f["id"] = f["id"].astype(str)
@@ -125,16 +139,23 @@ def main():
     test_df = pd.read_csv(a.csv)
     rows = []
     loaded = {}
+    required = {"id", "flagged", "status"}
     for path in files:
         pred_df = pd.read_csv(path)
+        if not required.issubset(pred_df.columns):
+            continue
         label = os.path.splitext(os.path.basename(path))[0]
         rows.append(evaluate_predictions(test_df, pred_df, label=label))
         loaded[label] = pred_df
 
+    if not rows:
+        print(f"No valid prediction CSVs found in {a.results_dir}")
+        return
+
     summary = pd.DataFrame(rows)
     show_cols = [
         "run", "n_total", "n_ok", "n_api_blocked", "n_errors",
-        "q1_fpr", "q2_fpr", "q3_fpr", "q4_recall", "block_macro_f1",
+        "q1_fpr", "q2_fpr", "q3_fpr", "q4_recall", "q4_recall_gt1", "block_macro_f1",
         "offense_pearson", "offense_spearman", "offense_rmse",
         "humor_pearson", "humor_spearman", "humor_rmse",
     ]

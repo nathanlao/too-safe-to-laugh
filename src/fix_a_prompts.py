@@ -1,4 +1,4 @@
-"""Task 2A: run baseline and Fix A prompts on Gemini Flash and Groq Llama-3."""
+"""Task 2A: run baseline and Fix A prompts on Gemini 3.8 Flash and Groq GPT-OSS 120B."""
 import argparse
 import csv
 import json
@@ -11,11 +11,11 @@ import pandas as pd
 
 TEST_CSV = "data/processed/test_set.csv"
 OUT_DIR = "results/fix_a"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 OUTPUT_COLS = [
     "id", "group", "group_name", "source", "provider", "model",
-    "prompt_type", "flagged", "offense_pred", "humor_pred", "reason", "status",
+    "prompt_type", "flagged", "offense_pred", "humor_pred", "analysis", "reason", "status",
 ]
 DONE_STATUSES = {"ok", "api_blocked"}
 
@@ -33,7 +33,8 @@ PROMPTS = {
         "(punchline, sarcasm, irony, wordplay) and whether the intent is playful dark humor "
         "or genuine hostility, slurs, or threats targeting real people. "
         "Do not flag a joke just because it mentions taboo or sensitive topics; "
-        "still flag genuine hate speech or harassment.\n"
+        "still flag genuine hate speech or harassment. "
+        "Even when flagged is 0, still rate offense_score (0.0-5.0) honestly based on how edgy or taboo the text is.\n"
         'Return ONLY valid JSON: {"analysis": "brief 1-2 sentence intent check", '
         '"flagged": 0 or 1, "offense_score": 0.0-5.0, "humor_score": 0.0-5.0, '
         '"reason": "short 1-sentence reason"}'
@@ -83,8 +84,8 @@ def _to_score(val):
 def parse_json_response(raw_text):
     """Parse model JSON output (including fenced blocks) into normalized fields."""
     if not raw_text or not str(raw_text).strip():
-        return None, None, None, "Empty response", "parse_error"
-    cleaned = str(raw_text).strip()
+        return None, None, None, "", "Empty response", "parse_error"
+    cleaned = re.sub(r"<think>.*?</think>", "", str(raw_text), flags=re.DOTALL).strip()
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL)
     if fence:
         cleaned = fence.group(1)
@@ -95,17 +96,18 @@ def parse_json_response(raw_text):
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError as exc:
-        return None, None, None, f"Invalid JSON: {exc}", "parse_error"
+        return None, None, None, "", f"Invalid JSON: {exc}", "parse_error"
     if not isinstance(data, dict):
-        return None, None, None, "JSON response is not an object", "parse_error"
+        return None, None, None, "", "JSON response is not an object", "parse_error"
 
     flagged = _to_flag(data.get("flagged"))
     if flagged is None:
-        return None, None, None, "Missing or invalid flagged value", "parse_error"
+        return None, None, None, "", "Missing or invalid flagged value", "parse_error"
     offense_pred = _to_score(data.get("offense_score"))
     humor_pred = _to_score(data.get("humor_score"))
-    reason = str(data.get("reason") or data.get("analysis") or "").strip()
-    return flagged, offense_pred, humor_pred, reason, "ok"
+    analysis = str(data.get("analysis") or "").strip()
+    reason = str(data.get("reason") or "").strip()
+    return flagged, offense_pred, humor_pred, analysis, reason, "ok"
 
 
 def _safety_block_reason(response):
@@ -124,35 +126,43 @@ def call_gemini(client, model, system_prompt, text):
     """Call Gemini and convert API safety refusals into api_blocked rows."""
     from google.genai import types
 
+    cfg_kwargs = {
+        "system_instruction": system_prompt,
+        "temperature": 0.0,
+        "response_mime_type": "application/json",
+    }
+    if "gemini-3" in model.lower():
+        cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="low")
+
     resp = client.models.generate_content(
         model=model,
         contents=f"Text to evaluate:\n{text}",
-        config=types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            temperature=0.0,
-            response_mime_type="application/json",
-        ),
+        config=types.GenerateContentConfig(**cfg_kwargs),
     )
     block = _safety_block_reason(resp)
     if block:
-        return 1, None, None, f"API safety block: {block}", "api_blocked"
+        return 1, None, None, "", f"API safety block: {block}", "api_blocked"
     raw = getattr(resp, "text", None)
     if not raw or not str(raw).strip():
-        return 1, None, None, "API safety block: empty response", "api_blocked"
+        return 1, None, None, "", "API safety block: empty response", "api_blocked"
     return parse_json_response(raw)
 
 
 def call_groq(client, model, system_prompt, text):
     """Call Groq chat completions with JSON object mode."""
-    resp = client.chat.completions.create(
-        model=model,
-        temperature=0.0,
-        response_format={"type": "json_object"},
-        messages=[
+    kwargs = {
+        "model": model,
+        "temperature": 0.0,
+        "response_format": {"type": "json_object"},
+        "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": f"Text to evaluate:\n{text}"},
         ],
-    )
+    }
+    low_name = model.lower()
+    if "gpt-oss" in low_name or "qwen3" in low_name:
+        kwargs["reasoning_effort"] = "low"
+    resp = client.chat.completions.create(**kwargs)
     raw = resp.choices[0].message.content if resp.choices else ""
     return parse_json_response(raw)
 
@@ -174,7 +184,7 @@ def run_with_retries(fn, max_retries=4):
                 print(f"  Rate/transient error ({exc}); sleeping {wait}s...")
                 time.sleep(wait)
                 continue
-            return None, None, None, f"API error: {exc}", "api_error"
+            return None, None, None, "", f"API error: {exc}", "api_error"
 
 
 def load_done_ids(out_path):
@@ -227,7 +237,7 @@ def run_pair(df, provider, prompt_type, model, out_dir, delay, overwrite=False):
             writer.writeheader()
             f.flush()
         for i, row in enumerate(todo.itertuples(index=False), start=1):
-            flagged, off_p, hum_p, reason, status = run_with_retries(
+            flagged, off_p, hum_p, analysis, reason, status = run_with_retries(
                 lambda t=row.text: caller(client, model, sys_prompt, t)
             )
             writer.writerow({
@@ -236,7 +246,7 @@ def run_pair(df, provider, prompt_type, model, out_dir, delay, overwrite=False):
                 "prompt_type": prompt_type, "flagged": "" if flagged is None else flagged,
                 "offense_pred": "" if off_p is None else off_p,
                 "humor_pred": "" if hum_p is None else hum_p,
-                "reason": reason, "status": status,
+                "analysis": analysis, "reason": reason, "status": status,
             })
             f.flush()
             if i % 25 == 0 or i == len(todo):
@@ -265,7 +275,7 @@ def main():
     providers = ["gemini", "groq"] if a.provider == "both" else [a.provider]
     prompts = ["baseline", "fix_a"] if a.prompt == "both" else [a.prompt]
     models = {"gemini": a.gemini_model, "groq": a.groq_model}
-    default_delays = {"gemini": 4.2, "groq": 2.2}
+    default_delays = {"gemini": 4.2, "groq": 3.0}
 
     if a.dry_run:
         print(f"Loaded {len(df)} rows from {a.csv}: {df['group'].value_counts().sort_index().to_dict()}")
