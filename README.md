@@ -38,7 +38,7 @@ Copy `.env.example` to `.env` and add `GEMINI_API_KEY` and `GROQ_API_KEY`, then 
 python src/fix_a_prompts.py --dry-run --sample 12   # check prompts and balanced subset
 python src/fix_a_prompts.py --sample 12             # quick test on 12 rows (3 per group)
 python src/fix_a_prompts.py                         # full 300-row run (resumes if interrupted)
-python src/eval_fix_a.py --show-examples 3          # check Q2 false alarms, Q4 recall, F1, and score accuracy
+python src/eval_fix_a.py --show-examples 3          # check Q2 false alarms, Q4 recall, and Macro-F1
 ```
 Results are saved in `results/fix_a/` (one CSV per model and prompt).
 

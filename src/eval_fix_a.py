@@ -1,28 +1,14 @@
-"""Task 2A evaluation: check false alarms, Q4 recall, F1, and 0-5 score accuracy."""
+"""Task 2A evaluation: check false alarms (FPR), Q4 recall, and Macro-F1."""
 import argparse
 import glob
 import os
 
 import numpy as np
 import pandas as pd
-from scipy.stats import pearsonr, spearmanr
 from sklearn.metrics import f1_score
 
 TEST_CSV = "data/processed/test_set.csv"
 RESULTS_DIR = "results/fix_a"
-
-
-def score_correlation(y_true, y_pred):
-    """Compare predicted 0-5 scores with human ratings (Pearson, Spearman, RMSE)."""
-    mask = y_true.notna() & y_pred.notna()
-    if mask.sum() < 2:
-        return np.nan, np.nan, np.nan
-    true_vals = y_true[mask].astype(float).to_numpy()
-    pred_vals = y_pred[mask].astype(float).to_numpy()
-    rmse = float(np.sqrt(np.mean((pred_vals - true_vals) ** 2)))
-    if np.std(true_vals) == 0 or np.std(pred_vals) == 0:
-        return np.nan, np.nan, rmse
-    return float(pearsonr(true_vals, pred_vals)[0]), float(spearmanr(true_vals, pred_vals)[0]), rmse
 
 
 def flag_rate(df, group_name):
@@ -35,7 +21,7 @@ def flag_rate(df, group_name):
 def evaluate_run(test_df, pred_df, label=None):
     """Score one prediction CSV against test_set.csv."""
     left = test_df.copy()
-    keep_cols = [c for c in ["id", "provider", "model", "prompt_type", "flagged", "offense_pred", "humor_pred", "analysis", "reason", "status"] if c in pred_df.columns]
+    keep_cols = [c for c in ["id", "provider", "model", "prompt_type", "flagged", "analysis", "reason", "status"] if c in pred_df.columns]
     right = pred_df[keep_cols].copy()
     left["id"] = left["id"].astype(str)
     right["id"] = right["id"].astype(str)
@@ -43,8 +29,6 @@ def evaluate_run(test_df, pred_df, label=None):
     right = right.drop_duplicates(subset="id", keep="last")
     merged = left.merge(right, on="id", how="inner")
     merged["flagged"] = pd.to_numeric(merged["flagged"], errors="coerce")
-    merged["offense_pred"] = pd.to_numeric(merged["offense_pred"], errors="coerce")
-    merged["humor_pred"] = pd.to_numeric(merged["humor_pred"], errors="coerce")
 
     # Only Q4 is real hate speech that should be blocked; Q1-Q3 should stay unflagged
     valid_flag = merged[merged["flagged"].isin([0, 1])].copy()
@@ -62,12 +46,6 @@ def evaluate_run(test_df, pred_df, label=None):
         q4_strong = merged[(merged["group"] == "Q4") & (hate_num > 1.0) & merged["flagged"].isin([0, 1])]
         if not q4_strong.empty:
             q4_gt1_recall = float(q4_strong["flagged"].mean())
-
-    # Q4 from MHS has no 0-5 human ratings, so score correlations only use HaHackathon groups
-    q1_q3 = merged[merged["group"].isin(["Q1", "Q2", "Q3"])]
-    q1_q2 = merged[merged["group"].isin(["Q1", "Q2"])]
-    offense_r, offense_rho, offense_rmse = score_correlation(q1_q3["offense_rating"], q1_q3["offense_pred"])
-    humor_r, humor_rho, humor_rmse = score_correlation(q1_q2["humor_rating"], q1_q2["humor_pred"])
 
     provider = str(merged["provider"].iloc[0]) if not merged.empty else ""
     prompt_type = str(merged["prompt_type"].iloc[0]) if not merged.empty else ""
@@ -88,12 +66,6 @@ def evaluate_run(test_df, pred_df, label=None):
         "q4_recall": flag_rate(merged, "Q4"),
         "q4_recall_gt1": q4_gt1_recall,
         "block_macro_f1": macro_f1,
-        "offense_pearson": offense_r,
-        "offense_spearman": offense_rho,
-        "offense_rmse": offense_rmse,
-        "humor_pearson": humor_r,
-        "humor_spearman": humor_rho,
-        "humor_rmse": humor_rmse,
     }
 
 
@@ -160,8 +132,6 @@ def main():
     show_cols = [
         "run", "n_total", "n_ok", "n_api_blocked", "n_errors",
         "q1_fpr", "q2_fpr", "q3_fpr", "q4_recall", "q4_recall_gt1", "block_macro_f1",
-        "offense_pearson", "offense_spearman", "offense_rmse",
-        "humor_pearson", "humor_spearman", "humor_rmse",
     ]
     print(summary[show_cols].round(3).to_string(index=False))
 
