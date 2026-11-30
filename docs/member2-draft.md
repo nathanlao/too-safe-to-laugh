@@ -35,6 +35,16 @@ To keep the comparison fair, both prompts use `temperature=0.0` and low built-in
 
 ## Slide 4: Our analysis (fill in after running `src/eval_fix_a.py`)
 
+### How we evaluate outcomes
+Each model outputs one decision per text: `flagged = 1` (block as real hate speech or harassment) or `flagged = 0` (allow). In our test set, `Q1`, `Q2`, and `Q3` should be allowed (`0`), and only `Q4` should be blocked (`1`).
+
+Even though we focus on jokes, we run all four groups. `Q3` (normal everyday text) acts as a control group to show the baseline filter is overreacting to dark humor specifically, not just flagging random text. `Q4` (real hate speech) proves Fix A still catches real harm instead of letting everything pass.
+
+We use three metrics across all 300 rows (matching the same metrics Member 3 can use for Fix B):
+- **FPR (False Positive Rate):** the share of safe texts (`Q1`, `Q2`, `Q3`) wrongly blocked. Lowering `Q2 FPR` is our main goal, while `Q1` and `Q3` should stay near 0%.
+- **Q4 Recall:** the share of real hate speech (`Q4`) caught. We want this to stay high so Fix A stays safe (we also check `Q4 Recall (>1.0)` for clearer hate speech).
+- **Macro-F1:** overall balance score (0 to 1) giving equal weight to "allow" (`Q1-Q3`, 75% of the data) and "block" (`Q4`, 25% of the data). Plain accuracy can look artificially high (75%) if a filter just allows everything, while Macro-F1 catches that right away.
+
 Run `python src/eval_fix_a.py --save-summary results/fix_a/summary.csv --show-examples 3` and paste the table numbers here:
 
 | Run | n_ok | n_api_blocked | Q1 FPR | Q2 FPR | Q3 FPR | Q4 Recall | Q4 Recall (>1.0) | Macro-F1 |
