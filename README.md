@@ -42,6 +42,17 @@ python src/eval_fix_a.py --show-examples 3          # check Q2 false alarms, Q4 
 ```
 Results are saved in `results/fix_a/` (one CSV per model and prompt).
 
+## Task 2B: irony recalibration (`src/fix_b_scores.py`, `src/eval_fix_b.py`)
+Scores each text with Hugging Face `pipeline("text-classification")` using `cardiffnlp/twitter-roberta-base-offensive` and `-irony` (CPU is fine, no API keys), then lowers the offense score when irony is high. Three formula variants, each with a parameter fixed before looking at results (flag if `adjusted >= 0.5`):
+- multiplicative: `p_offense * (1 - 0.5 * p_irony)`
+- subtractive: `max(0, p_offense - 0.25 * p_irony)`
+- gated: `p_offense * 0.5` only when `p_irony >= 0.5`
+```
+python src/fix_b_scores.py                   # run the two models once -> results/fix_b/scores.csv
+python -m src.eval_fix_b --show-examples 3   # apply the formulas, print metrics + parameter/threshold sweep
+```
+Baseline is the same offense model with param=0. Same metrics as Fix A (Q1-Q3 FPR, Q4 recall, Macro-F1, offense bands) plus Pearson/Spearman/RMSE against human `offense_rating` (Q1-Q3 only) and Q2-vs-Q4 AUC. Needs `torch` and `transformers` (in `requirements.txt`).
+
 ## Docs
 - [Project proposal](docs/cmpt419-project-proposal.pdf)
 - [Dataset comparison](docs/dataset-comparison.md)
