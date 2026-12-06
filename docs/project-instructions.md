@@ -14,4 +14,6 @@ Class on Dec 1 will be held on Zoom. Each group presents a 5-slide preliminary r
 4. Our analysis: how do we evaluate the outcomes, what results did we get, why are they significant?
 5. Conclusions: what did we learn, what do we need to do next, what were the limitations?
 6. References
-7. Appendices
+7. Appendices (also include a paragraph describing the roles taken by each group member and their relative contributions; additional sections may be included if needed)
+
+Marks will also be given for appropriate style, formatting, punctuation, grammar, and clarity.
