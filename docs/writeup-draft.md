@@ -117,7 +117,13 @@ Why this is significant: the problem is real and large (72-79% baseline blocks o
 
 ### Appendix A: Group Member Roles and Contributions
 
-> **[PLACEHOLDER - Shared]:** All three members worked together on the project design, Dec 1 slides, human relabeling, and final report. **Guanhua Lao (Member 1)** `[PLACEHOLDER - describe Task 1 dataset work and report sections]`. **Thi Ngan Anh Cung (Member 2)** built the Fix A prompt pipeline and evaluation script (`src/fix_a_prompts.py`, `src/eval_fix_a.py`, unit tests), ran the 300-row experiments on `gemini-3.5-flash-lite` and `openai/gpt-oss-120b`, analyzed the offense-band curves and error cases, and drafted the Fix A sections. **Minh Gia Phuc Tran (Member 3)** `[PLACEHOLDER - describe Task 2B Fix B RoBERTa implementation, sweep, and report sections]`. Relative contributions were `[PLACEHOLDER: e.g., equal 1/3 each, confirm with team]`.
+All three group members worked together on the project design, Dec 1 preliminary presentation, human relabeling, and final report.
+
+| Member | Role | Responsibilities | Relative Contribution |
+|---|---|---|---|
+| Guanhua Lao | Member 1 (Dataset) | `[PLACEHOLDER - describe Task 1 dataset selection, cleaning, Q1-Q4 sampling, and report sections]` | `[PLACEHOLDER, e.g. 1/3]` |
+| Thi Ngan Anh Cung | Member 2 (Fix A) | Built the Fix A prompt pipeline and evaluation script (`src/fix_a_prompts.py`, `src/eval_fix_a.py`, unit tests), ran all 300-row experiments on `gemini-3.5-flash-lite` and `openai/gpt-oss-120b`, analyzed offense-band curves and error cases, and drafted the Fix A report sections. | `[PLACEHOLDER, e.g. 1/3]` |
+| Minh Gia Phuc Tran | Member 3 (Fix B) | `[PLACEHOLDER - describe Task 2B Fix B RoBERTa implementation, parameter sweep, and report sections]` | `[PLACEHOLDER, e.g. 1/3]` |
 
 ### Appendix B: Fix A Prompts, Settings, and Sample Outputs (Member 2)
 
