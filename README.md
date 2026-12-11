@@ -53,6 +53,12 @@ python -m src.eval_fix_b --show-examples 3   # apply the formulas, print metrics
 ```
 Baseline is the same offense model with param=0. Same metrics as Fix A (Q1-Q3 FPR, Q4 recall, Macro-F1, offense bands) plus Pearson/Spearman/RMSE against human `offense_rating` (Q1-Q3 only) and Q2-vs-Q4 AUC. Needs `torch` and `transformers` (in `requirements.txt`).
 
+## Figures (`src/make_figures.py`)
+```
+python -m src.make_figures    # reads saved results only; writes PNGs to results/figures/
+```
+Makes the headline Q2 FPR / Q4 recall bars, offense-band curves, Fix B trade-off plot, relabeled-Q2 bars, and confusion matrices for all 8 runs.
+
 ## Docs
 - [Project proposal](docs/cmpt419-project-proposal.pdf)
 - [Dataset comparison](docs/dataset-comparison.md)
