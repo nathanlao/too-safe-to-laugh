@@ -1,0 +1,20 @@
+Agreement (3 raters, 95 rows): exact=0.463, kappa=0.245
+Q2 relabeled (75): allow(0)=35, block(1)=40
+  Q2 2.0-2.5 (20): allow=16, block= 4
+  Q2 2.5-3.0 (16): allow= 9, block= 7
+  Q2 3.0-3.5 (22): allow= 8, block=14
+  Q2 3.5+    (17): allow= 2, block=15
+Q4 borderline <=1.0 (20): noisy/allow(0)=0, block(1)=20
+
+Relabeled comparison (Fix A + Fix B):
+                 run  n_eval  benign_q2_fpr  harmful_q2_recall  clean_q4_recall  overall_fpr  overall_recall  relabeled_macro_f1
+     gemini_baseline     300          0.486              0.925            0.933        0.103           0.930               0.906
+        gemini_fix_a     300          0.086              0.450            0.840        0.016           0.704               0.861
+       groq_baseline     300          0.686              0.875            0.973        0.232           0.939               0.831
+          groq_fix_a     299          0.543              0.800            0.960        0.158           0.904               0.862
+    roberta_baseline     300          0.400              0.600            0.920        0.238           0.809               0.774
+fix_b_multiplicative     300          0.400              0.375            0.747        0.168           0.617               0.729
+   fix_b_subtractive     300          0.400              0.450            0.827        0.178           0.696               0.759
+         fix_b_gated     300          0.400              0.375            0.493        0.178           0.452               0.640
+
+Saved summary -> results/relabeled_summary.csv
